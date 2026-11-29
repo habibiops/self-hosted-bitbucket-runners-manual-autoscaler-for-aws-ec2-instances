@@ -1,0 +1,18 @@
+services:
+  runner:
+    build:
+      context: .
+      args:
+        RUNNER_IMAGE: ${RUNNER_IMAGE:-docker-public.packages.atlassian.com/sox/atlassian/bitbucket-pipelines-runner:7}
+    env_file:
+      - ${RUNNER_ENV_FILE:-./runner.env}
+    environment:
+      WORKING_DIRECTORY: /tmp
+    volumes:
+      - /tmp:/tmp
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /var/lib/docker/containers:/var/lib/docker/containers:ro
+    restart: unless-stopped
+    init: true
+    stop_signal: SIGTERM
+    stop_grace_period: 60s

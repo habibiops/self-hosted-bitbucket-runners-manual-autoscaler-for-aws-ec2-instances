@@ -1,0 +1,107 @@
+locals {
+  prefix = "bitbucket-runners"
+}
+
+resource "aws_kms_key" "ebs" {
+  description         = "EC2 EBS volume encryption."
+  enable_key_rotation = true
+}
+
+resource "aws_kms_alias" "ebs" {
+  name          = "alias/${local.prefix}/ebs"
+  target_key_id = aws_kms_key.ebs.arn
+}
+
+resource "aws_security_group" "runners" {
+  name        = "${local.prefix}-sg"
+  description = "Allow https egress traffic from bitbucket runners"
+  vpc_id      = var.vpc_id
+
+  egress {
+    from_port        = 443
+    to_port          = 443
+    protocol         = "TCP"
+    cidr_blocks      = ["0.0.0.0/0"]
+    ipv6_cidr_blocks = ["::/0"]
+  }
+
+  tags = {
+    Name = "${local.prefix}-sg"
+  }
+}
+
+data "aws_iam_policy_document" "instance_assume_role_policy" {
+  statement {
+    actions = ["sts:AssumeRole"]
+
+    principals {
+      type        = "Service"
+      identifiers = ["ec2.amazonaws.com"]
+    }
+  }
+}
+
+resource "aws_iam_role" "runners" {
+  name               = "${local.prefix}-role"
+  assume_role_policy = data.aws_iam_policy_document.instance_assume_role_policy.json
+}
+
+# Permissions required to use AmazonCloudWatchAgent on servers
+resource "aws_iam_policy_attachment" "AmazonCloudWatchAgent" {
+  name       = "AmazonCloudWatchAgent"
+  policy_arn = "arn:aws:iam::aws:policy/CloudWatchAgentServerPolicy"
+  roles      = [aws_iam_role.runners.name]
+}
+
+# The policy for Amazon EC2 Role to enable AWS Systems Manager service core functionality.
+resource "aws_iam_policy_attachment" "AmazonSSMManagedInstanceCore" {
+  name       = "AmazonSSMManagedInstanceCore"
+  policy_arn = "arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore"
+  roles      = [aws_iam_role.runners.name]
+}
+
+resource "aws_iam_role_policy" "runner_secret_read" {
+  name = "${local.prefix}-secret-read"
+  role = aws_iam_role.runners.name
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Sid      = "ReadRunnerAccessToken"
+      Effect   = "Allow"
+      Action   = ["secretsmanager:GetSecretValue"]
+      Resource = [var.user_data_template.SECRET_ID]
+    }]
+  })
+}
+
+resource "aws_iam_instance_profile" "runners" {
+  name = "${local.prefix}-runners"
+  role = aws_iam_role.runners.name
+}
+
+resource "aws_instance" "runners" {
+  ami                    = var.instance_ami
+  instance_type          = var.instance_type
+  iam_instance_profile   = aws_iam_instance_profile.runners.name
+  subnet_id              = var.subnet_id
+  key_name               = var.key_name
+  vpc_security_group_ids = [aws_security_group.runners.id]
+
+  user_data = templatefile("${path.module}/user_data/bitbucket-runner-linux-template.sh", {
+    user_data_template = var.user_data_template
+  })
+
+  root_block_device {
+    volume_size = var.volume_size
+    volume_type = var.volume_type
+    encrypted   = true
+    kms_key_id  = aws_kms_key.ebs.arn
+  }
+
+  depends_on = [aws_iam_role_policy.runner_secret_read]
+
+  tags = {
+    Name      = "${local.prefix}-ec2"
+    Terraform = "true"
+  }
+}
