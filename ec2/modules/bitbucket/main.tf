@@ -1,3 +1,12 @@
+data "aws_caller_identity" "current" {}
+
+data "aws_partition" "current" {}
+
+data "aws_region" "current" {}
+
+locals {
+  log_group_name = "${var.prefix}-logs"
+}
 ########################################################################################################################
 # KMS
 ########################################################################################################################
@@ -15,7 +24,37 @@ resource "aws_kms_alias" "ebs" {
 resource "aws_kms_key" "logs" {
   description         = "CW logs encryption."
   enable_key_rotation = true
-  tags                = var.tags
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid       = "EnableIAMUserPermissions"
+        Effect    = "Allow"
+        Principal = { AWS = "arn:${data.aws_partition.current.partition}:iam::${data.aws_caller_identity.current.account_id}:root" }
+        Action    = "kms:*"
+        Resource  = "*"
+      },
+      {
+        Sid       = "AllowCloudWatchLogs"
+        Effect    = "Allow"
+        Principal = { Service = "logs.${data.aws_region.current.region}.${data.aws_partition.current.dns_suffix}" }
+        Action = [
+          "kms:Encrypt*",
+          "kms:Decrypt*",
+          "kms:ReEncrypt*",
+          "kms:GenerateDataKey*",
+          "kms:Describe*",
+        ]
+        Resource = "*"
+        Condition = {
+          ArnEquals = {
+            "kms:EncryptionContext:aws:logs:arn" = "arn:${data.aws_partition.current.partition}:logs:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:log-group:${local.log_group_name}"
+          }
+        }
+      },
+    ]
+  })
+  tags = var.tags
 }
 
 resource "aws_kms_alias" "logs" {
@@ -27,7 +66,7 @@ resource "aws_kms_alias" "logs" {
 # CW
 ########################################################################################################################
 resource "aws_cloudwatch_log_group" "runners" {
-  name              = "${var.prefix}-logs"
+  name              = local.log_group_name
   retention_in_days = var.retention_in_days
   kms_key_id        = aws_kms_key.logs.arn
   tags              = var.tags
