@@ -12,6 +12,30 @@ resource "aws_kms_alias" "ebs" {
   target_key_id = aws_kms_key.ebs.arn
 }
 
+resource "aws_kms_key" "logs" {
+  description         = "CW logs encryption."
+  enable_key_rotation = true
+  tags                = var.tags
+}
+
+resource "aws_kms_alias" "logs" {
+  name          = "alias/${var.prefix}/logs"
+  target_key_id = aws_kms_key.logs.arn
+}
+
+########################################################################################################################
+# CW
+########################################################################################################################
+resource "aws_cloudwatch_log_group" "runners" {
+  name              = "${var.prefix}-logs"
+  retention_in_days = var.retention_in_days
+  kms_key_id        = aws_kms_key.logs.arn
+  tags              = var.tags
+}
+
+########################################################################################################################
+# SG
+########################################################################################################################
 resource "aws_security_group" "runners" {
   name        = "${local.prefix}-sg"
   description = "Allow all egress traffic from bitbucket runners"
