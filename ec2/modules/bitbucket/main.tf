@@ -1,14 +1,14 @@
-locals {
-  prefix = "bitbucket-runners"
-}
-
+########################################################################################################################
+# KMS
+########################################################################################################################
 resource "aws_kms_key" "ebs" {
   description         = "EC2 EBS volume encryption."
   enable_key_rotation = true
+  tags                = var.tags
 }
 
 resource "aws_kms_alias" "ebs" {
-  name          = "alias/${local.prefix}/ebs"
+  name          = "alias/${var.prefix}/ebs"
   target_key_id = aws_kms_key.ebs.arn
 }
 
@@ -37,7 +37,7 @@ resource "aws_cloudwatch_log_group" "runners" {
 # SG
 ########################################################################################################################
 resource "aws_security_group" "runners" {
-  name        = "${local.prefix}-sg"
+  name        = "${var.prefix}-sg"
   description = "Allow all egress traffic from bitbucket runners"
   vpc_id      = var.vpc_id
 
@@ -49,11 +49,15 @@ resource "aws_security_group" "runners" {
     ipv6_cidr_blocks = ["::/0"]
   }
 
-  tags = {
-    Name = "${local.prefix}-sg"
-  }
+  tags = merge(var.tags,
+    {
+      Name = "${var.prefix}-sg"
+  })
 }
 
+########################################################################################################################
+# IAM
+########################################################################################################################
 data "aws_iam_policy_document" "instance_assume_role_policy" {
   statement {
     actions = ["sts:AssumeRole"]
@@ -66,8 +70,9 @@ data "aws_iam_policy_document" "instance_assume_role_policy" {
 }
 
 resource "aws_iam_role" "runners" {
-  name               = "${local.prefix}-role"
+  name               = "${var.prefix}-role"
   assume_role_policy = data.aws_iam_policy_document.instance_assume_role_policy.json
+  tags               = var.tags
 }
 
 # Permissions required to use AmazonCloudWatchAgent on servers
@@ -85,7 +90,7 @@ resource "aws_iam_policy_attachment" "AmazonSSMManagedInstanceCore" {
 }
 
 resource "aws_iam_role_policy" "runner_secret_read" {
-  name = "${local.prefix}-secret-read"
+  name = "${var.prefix}-secret-read"
   role = aws_iam_role.runners.name
   policy = jsonencode({
     Version = "2012-10-17"
@@ -99,10 +104,14 @@ resource "aws_iam_role_policy" "runner_secret_read" {
 }
 
 resource "aws_iam_instance_profile" "runners" {
-  name = "${local.prefix}-runners"
+  name = "${var.prefix}-runners"
   role = aws_iam_role.runners.name
+  tags = var.tags
 }
 
+########################################################################################################################
+# EC2
+########################################################################################################################
 resource "aws_instance" "runners" {
   ami                    = var.instance_ami
   instance_type          = var.instance_type
@@ -124,8 +133,8 @@ resource "aws_instance" "runners" {
 
   depends_on = [aws_iam_role_policy.runner_secret_read]
 
-  tags = {
-    Name      = "${local.prefix}-ec2"
-    Terraform = "true"
-  }
+  tags = merge(var.tags,
+    {
+      Name = "${var.prefix}-ec2"
+  })
 }

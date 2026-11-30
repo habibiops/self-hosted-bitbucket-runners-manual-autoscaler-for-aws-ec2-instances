@@ -1,3 +1,9 @@
+variable "prefix" {
+  description = "Prefix to be assigned to all created resources."
+  type        = string
+  default     = "bitbucket-runners"
+}
+
 variable "instance_ami" {
   description = "AMI ID for the runner EC2 instance."
   type        = string
@@ -35,6 +41,18 @@ variable "volume_type" {
   description = "EBS volume type for the runner instance root volume."
   type        = string
   default     = "gp3"
+}
+
+variable "retention_in_days" {
+  description = "CloudWatch log group retention period in days."
+  type = number
+  default = 30
+}
+
+variable "tags" {
+  description = "Tags to be assigned to all resources."
+  type        = map(string)
+  default     = { "Terraform" = "true" }
 }
 
 variable "user_data_template" {
