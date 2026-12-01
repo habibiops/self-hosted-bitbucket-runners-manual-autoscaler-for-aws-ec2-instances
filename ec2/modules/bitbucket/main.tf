@@ -6,6 +6,9 @@ data "aws_region" "current" {}
 
 locals {
   log_group_name = "${var.prefix}-logs"
+  aws_partition  = data.aws_partition.current.partition
+  account_id     = data.aws_caller_identity.current.account_id
+  region         = data.aws_region.current.region
 }
 ########################################################################################################################
 # KMS
@@ -30,14 +33,14 @@ resource "aws_kms_key" "logs" {
       {
         Sid       = "EnableIAMUserPermissions"
         Effect    = "Allow"
-        Principal = { AWS = "arn:${data.aws_partition.current.partition}:iam::${data.aws_caller_identity.current.account_id}:root" }
+        Principal = { AWS = "arn:${local.aws_partition}:iam::${local.account_id}:root" }
         Action    = "kms:*"
         Resource  = "*"
       },
       {
         Sid       = "AllowCloudWatchLogs"
         Effect    = "Allow"
-        Principal = { Service = "logs.${data.aws_region.current.region}.${data.aws_partition.current.dns_suffix}" }
+        Principal = { Service = "logs.${local.region}.${data.aws_partition.current.dns_suffix}" }
         Action = [
           "kms:Encrypt*",
           "kms:Decrypt*",
@@ -48,7 +51,7 @@ resource "aws_kms_key" "logs" {
         Resource = "*"
         Condition = {
           ArnEquals = {
-            "kms:EncryptionContext:aws:logs:arn" = "arn:${data.aws_partition.current.partition}:logs:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:log-group:${local.log_group_name}"
+            "kms:EncryptionContext:aws:logs:arn" = "arn:${local.aws_partition}:logs:${local.region}:${local.account_id}:log-group:${local.log_group_name}"
           }
         }
       },
@@ -117,14 +120,14 @@ resource "aws_iam_role" "runners" {
 # Permissions required to use AmazonCloudWatchAgent on servers
 resource "aws_iam_policy_attachment" "AmazonCloudWatchAgent" {
   name       = "AmazonCloudWatchAgent"
-  policy_arn = "arn:aws:iam::aws:policy/CloudWatchAgentServerPolicy"
+  policy_arn = "arn:${local.aws_partition}:iam::aws:policy/CloudWatchAgentServerPolicy"
   roles      = [aws_iam_role.runners.name]
 }
 
 # The policy for Amazon EC2 Role to enable AWS Systems Manager service core functionality.
 resource "aws_iam_policy_attachment" "AmazonSSMManagedInstanceCore" {
   name       = "AmazonSSMManagedInstanceCore"
-  policy_arn = "arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore"
+  policy_arn = "arn:${local.aws_partition}:iam::aws:policy/AmazonSSMManagedInstanceCore"
   roles      = [aws_iam_role.runners.name]
 }
 
@@ -163,6 +166,8 @@ resource "aws_instance" "runners" {
     user_data_template = var.user_data_template
   })
 
+  user_data_replace_on_change = var.user_data_replace_on_change
+
   root_block_device {
     volume_size = var.volume_size
     volume_type = var.volume_type
@@ -170,7 +175,11 @@ resource "aws_instance" "runners" {
     kms_key_id  = aws_kms_key.ebs.arn
   }
 
-  depends_on = [aws_iam_role_policy.runner_secret_read]
+  depends_on = [
+    aws_iam_role_policy.runner_secret_read,
+    aws_iam_policy_attachment.AmazonCloudWatchAgent,
+    aws_iam_policy_attachment.AmazonSSMManagedInstanceCore,
+  ]
 
   tags = merge(var.tags,
     {

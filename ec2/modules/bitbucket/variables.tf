@@ -45,14 +45,20 @@ variable "volume_type" {
 
 variable "retention_in_days" {
   description = "CloudWatch log group retention period in days."
-  type = number
-  default = 30
+  type        = number
+  default     = 30
 }
 
 variable "tags" {
   description = "Tags to be assigned to all resources."
   type        = map(string)
   default     = { "Terraform" = "true" }
+}
+
+variable "user_data_replace_on_change" {
+  description = "Replace the EC2 instance after changing user data so bootstrap runs again?"
+  type        = bool
+  default     = true
 }
 
 variable "user_data_template" {
@@ -66,15 +72,17 @@ variable "user_data_template" {
     RUNNER_NAME optionally sets the runner name.
     RUNNER_LABELS optionally sets the runner labels.
     DEBUG optionally controls debug output.
+    INSTALL_SSM optionally installs the Amazon SSM agent doe Debian x86_64.
   EOT
   type = object({
-    HOME_DIR      = string
-    WORKSPACE     = string
-    AWS_REGION    = string
-    SECRET_ID     = string
-    RUNNER_COUNT  = number
-    RUNNER_NAME   = optional(string)
-    RUNNER_LABELS = optional(list(string))
-    DEBUG         = optional(number)
+    HOME_DIR                  = string
+    WORKSPACE                 = string
+    AWS_REGION                = string
+    SECRET_ID                 = string
+    RUNNER_COUNT              = number
+    RUNNER_NAME               = optional(string, "ec2")
+    RUNNER_LABELS             = optional(list(string), ["aws", "ec2"])
+    DEBUG                     = optional(number, 0)
+    INSTALL_SSM_DEBIAN_x86_64 = optional(bool, true)
   })
 }

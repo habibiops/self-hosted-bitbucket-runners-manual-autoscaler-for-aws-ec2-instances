@@ -10,6 +10,15 @@ sudo apt update && sudo apt install -y git \
   docker.io \
   docker-compose
 
+%{ if user_data_template.INSTALL_SSM_DEBIAN_x86_64 }
+mkdir /tmp/ssm
+cd /tmp/ssm
+wget https://s3.amazonaws.com/ec2-downloads-windows/SSMAgent/latest/debian_amd64/amazon-ssm-agent.deb
+sudo dpkg -i amazon-ssm-agent.deb
+sudo systemctl enable amazon-ssm-agent
+sudo systemctl start amazon-ssm-agent
+%{ endif }
+
 git clone https://github.com/habibiops/self-hosted-bitbucket-runners-manual-autoscaler-for-aws-ec2-instances.git "$HOME_DIR/bitbucket-runner"
 cd "$HOME_DIR/bitbucket-runner"
 

@@ -23,12 +23,13 @@ module "ec2runners" {
   vpc_id    = "vpc-redacted"
 
   user_data_template = {
-    HOME_DIR     = "/home/admin"
-    WORKSPACE    = "myawesomeworkspace"
-    AWS_REGION   = "eu-central-1"
-    SECRET_ID    = "arn:aws:secretsmanager:eu-central-1:0123456789012:secret:bitbucket/access_token-zfEMTT"
-    RUNNER_COUNT = 4
-    RUNNER_NAME  = "ec2"
+    HOME_DIR                  = "/home/admin"
+    WORKSPACE                 = "myawesomeworkspace"
+    AWS_REGION                = "eu-central-1"
+    SECRET_ID                 = "arn:aws:secretsmanager:eu-central-1:0123456789012:secret:bitbucket/access_token-zfEMTT"
+    INSTALL_SSM_DEBIAN_x86_64 = true
+    RUNNER_COUNT              = 4
+    RUNNER_NAME               = "ec2"
     RUNNER_LABELS = [
       "aws", "ec2"
     ]
